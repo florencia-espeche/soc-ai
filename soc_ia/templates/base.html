@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Casos{% endblock %} | SOC IA</title>
+  <link rel="icon" href="{{ url_for('static', filename='icono.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+  <script src="{{ url_for('static', filename='panel.js') }}" defer></script>
+</head>
+<body>
+  <header class="barra">
+    <div class="barra-interior">
+      <a class="marca" href="{{ url_for('inicio') }}">SOC IA</a>
+      {% if not config_app.panel_clave or session.ingreso %}
+      <nav aria-label="Principal">
+        <a href="{{ url_for('inicio') }}"{% if request.endpoint in ('inicio', 'caso') %} aria-current="page"{% endif %}>Casos</a>
+        <a href="{{ url_for('pagina_importar') }}"{% if request.endpoint == 'pagina_importar' %} aria-current="page"{% endif %}>Importar</a>
+        <a href="{{ url_for('metricas') }}"{% if request.endpoint == 'metricas' %} aria-current="page"{% endif %}>Métricas</a>
+      </nav>
+      <div class="conexiones">
+        {% if config_app.simulado %}<span class="espera">Claude: modo simulado</span>
+        {% elif trabajador.en_pausa %}<span class="espera">Claude: tope por hora alcanzado</span>
+        {% else %}<span class="ok">Claude: {{ config_app.modelo }}</span>{% endif %}
+        {% set w = trabajador.wazuh %}
+        {% if w.estado == 'ok' %}<span class="ok">Wazuh: leído {{ w.momento | hace }}</span>
+        {% elif w.estado == 'error' %}<span class="mal">Wazuh: con error</span>
+        {% elif w.estado == 'pendiente' %}<span class="espera">Wazuh: conectando</span>
+        {% else %}<span>Wazuh: sin configurar</span>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </header>
+  <main>
+    {% for tipo, texto in get_flashed_messages(with_categories=true) %}
+    <div class="mensaje {{ tipo }}" role="status">{{ texto }}</div>
+    {% endfor %}
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>

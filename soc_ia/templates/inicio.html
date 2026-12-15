@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% macro token() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% block contenido %}
+<div data-firma="{{ firma }}"></div>
+{% if trabajador.wazuh.estado == 'error' %}
+<div class="mensaje error">{{ trabajador.wazuh.mensaje }}</div>
+{% endif %}
+{% if trabajador.en_pausa and cuentas.en_cola %}
+<div class="mensaje aviso">Se alcanzó el tope de {{ config_app.max_por_hora }} análisis por hora. Los casos en cola siguen solos cuando se libere. Podés cambiarlo con MAX_ANALISIS_HORA.</div>
+{% endif %}
+
+<div class="cabecera">
+  <div>
+    <h1>{{ cuentas.analizado or 0 }} {{ 'caso espera' if cuentas.analizado == 1 else 'casos esperan' }} tu validación</h1>
+    <p class="suave">{{ cuentas.nuevo or 0 }} sin analizar, {{ (cuentas.en_cola or 0) + (cuentas.analizando or 0) }} en análisis, {{ cuentas.error or 0 }} con error.</p>
+  </div>
+  <div class="fila">
+    {% if cuentas.nuevo %}
+    <form method="post" action="{{ url_for('analizar_nuevos') }}">{{ token() }}<button class="principal">Analizar {{ 'el caso nuevo' if cuentas.nuevo == 1 else 'los ' ~ cuentas.nuevo ~ ' casos nuevos' }}</button></form>
+    {% endif %}
+    {% if config_app.wazuh_configurado %}
+    <form method="post" action="{{ url_for('sincronizar') }}">{{ token() }}<button>Leer Wazuh ahora</button></form>
+    {% endif %}
+    <form method="post" action="{{ url_for('cambiar_entrenamiento') }}">{{ token() }}
+      <input type="hidden" name="activo" value="{{ 'no' if entrenamiento else 'si' }}">
+      <button>{{ 'Salir del modo entrenamiento' if entrenamiento else 'Activar modo entrenamiento' }}</button></form>
+  </div>
+</div>
+
+{% if total_casos %}
+<div class="filtros">
+  <nav class="vistas" aria-label="Vista">
+    {% for v, nombre in (('pendientes', 'Pendientes'), ('validados', 'Validados'), ('todos', 'Todos')) %}
+    <a href="{{ url_for('inicio', vista=v, q=q or None) }}"{% if vista == v %} aria-current="page"{% endif %}>{{ nombre }}</a>
+    {% endfor %}
+  </nav>
+  <form class="buscar" method="get" role="search">
+    <input type="hidden" name="vista" value="{{ vista }}">
+    <label class="oculto-visual" for="q">Buscar</label>
+    <input type="search" id="q" name="q" value="{{ q }}" placeholder="Regla, equipo o IP">
+    <button>Buscar</button>
+  </form>
+</div>
+{% endif %}
+
+{% if casos %}
+<ul class="fichas">
+  {% for c in casos %}
+  <li><a class="ficha" href="{{ url_for('caso', caso_id=c.id) }}">
+    {% if c.prioridad_final %}
+    <span class="etiqueta-prioridad humana t-{{ c.prioridad_final }}">{{ etiqueta(c.prioridad_final) }}<small>validada</small></span>
+    {% elif c.resultado and not c.oculto %}
+    <span class="etiqueta-prioridad t-{{ c.resultado.prioridad }}">{{ etiqueta(c.resultado.prioridad) }}<small>{{ 'simulada' if config_app.simulado else 'sugerida' }}</small></span>
+    {% else %}
+    <span class="etiqueta-prioridad t-sin">{{ 'Oculta' if c.oculto else 'Sin definir' }}<small>Wazuh: {{ etiqueta(c.severidad) | lower }}</small></span>
+    {% endif %}
+    <span>
+      <strong>{{ c.resultado.titulo if c.resultado and not c.oculto else c.titulo }}</strong>
+      <small>{{ numero(c.id) }}, {{ c.equipo or 'equipo sin identificar' }}{% if c.ip_origen %}, desde {{ c.ip_origen }}{% endif %}</small>
+    </span>
+    <span>
+      <strong>{% if c.veredicto_final %}{{ etiqueta(c.veredicto_final) }}{% elif c.resultado and not c.oculto %}{{ etiqueta(c.resultado.veredicto) }}{% else %}Sin veredicto{% endif %}</strong>
+      {% if c.avisos and not c.oculto and c.estado != 'validado' %}<small>{{ c.avisos | length }} {{ 'advertencia' if c.avisos | length == 1 else 'advertencias' }}</small>{% endif %}
+    </span>
+    <span>
+      <strong>{{ etiqueta(c.estado) }}</strong>
+      <small>{{ c.cantidad }} {{ 'alerta' if c.cantidad == 1 else 'alertas' }}, {{ c.ultima | hace }}</small>
+    </span>
+  </a></li>
+  {% endfor %}
+</ul>
+<div class="clave"><span>Contorno: todavía no la confirmó nadie</span><span class="llena">Relleno: la validó un analista</span></div>
+{% if paginas > 1 %}
+<nav class="paginas" aria-label="Páginas">
+  {% if pagina > 1 %}<a href="{{ url_for('inicio', vista=vista, q=q or None, pagina=pagina - 1) }}">Anterior</a>{% endif %}
+  <span>Página {{ pagina }} de {{ paginas }}</span>
+  {% if pagina < paginas %}<a href="{{ url_for('inicio', vista=vista, q=q or None, pagina=pagina + 1) }}">Siguiente</a>{% endif %}
+</nav>
+{% endif %}
+{% elif total_casos %}
+<div class="vacio">
+  <h2>{{ 'No hay casos que coincidan' if q else 'No hay casos en esta vista' }}</h2>
+  <p>{{ 'Probá con otra regla, equipo o IP.' if q else 'Los casos nuevos aparecen acá cuando Wazuh genera alertas o cuando los importás.' }}</p>
+</div>
+{% else %}
+<div class="vacio">
+  <h2>Todavía no hay alertas</h2>
+  <p>Cargá los casos de práctica para conocer el programa, importá un archivo o conectá tu Wazuh desde el archivo .env.</p>
+  <div class="fila">
+    <form method="post" action="{{ url_for('ejemplos') }}">{{ token() }}<button class="principal">Cargar casos de práctica</button></form>
+    <a class="boton" href="{{ url_for('pagina_importar') }}">Importar alertas</a>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block titulo %}Error{% endblock %}
+{% block contenido %}
+<div class="vacio"><h1>No se pudo abrir</h1><p>{{ mensaje }}</p><a class="boton" href="{{ url_for('inicio') }}">Ir a los casos</a></div>
+{% endblock %}

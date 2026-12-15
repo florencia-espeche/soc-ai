@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block titulo %}Reporte {{ numero(caso_id) }}{% endblock %}
+{% block contenido %}
+<div class="fila acciones-reporte">
+  <a class="boton" href="{{ url_for('caso', caso_id=caso_id) }}">Volver al caso</a>
+  <button type="button" class="principal" data-imprimir>Imprimir o guardar como PDF</button>
+  <a class="boton" href="{{ url_for('bajar_reporte', caso_id=caso_id) }}">Descargar Markdown</a>
+</div>
+<article class="hoja">{{ contenido | safe }}</article>
+{% endblock %}

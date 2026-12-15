@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block titulo %}Métricas{% endblock %}
+{% macro valor(x) %}{{ 'Sin datos' if x is none else x ~ ' %' }}{% endmacro %}
+{% block contenido %}
+<div class="cabecera"><h1>Métricas</h1></div>
+<section class="panel">
+  <h2>Coincidencia con la decisión final</h2>
+  <div class="tabla-marco"><table>
+    <thead><tr><th scope="col">Quién clasificó</th><th scope="col">Veredicto</th><th scope="col">Prioridad</th><th scope="col">Casos</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">La IA</th><td>{{ valor(ia.veredicto) }}</td><td>{{ valor(ia.prioridad) }}</td><td>{{ ia.total }}</td></tr>
+      <tr><th scope="row">El analista, antes de ver la IA</th><td>{{ valor(persona.veredicto) }}</td><td>{{ valor(persona.prioridad) }}</td><td>{{ persona.total }}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="suave">Solo cuenta casos validados con análisis real de Claude. La segunda fila se completa en modo entrenamiento.</p>
+</section>
+<section class="panel">
+  <h2>Uso</h2>
+  <dl class="datos">
+    <div><dt>Alertas</dt><dd>{{ m.alertas }}</dd></div>
+    <div><dt>Casos</dt><dd>{{ m.casos }}</dd></div>
+    <div><dt>Validados</dt><dd>{{ m.validados }}</dd></div>
+    <div><dt>Análisis de Claude</dt><dd>{{ m.uso.pedidos }}</dd></div>
+    <div><dt>Tokens de entrada</dt><dd>{{ m.uso.entrada }}</dd></div>
+    <div><dt>Tokens de salida</dt><dd>{{ m.uso.salida }}</dd></div>
+    <div><dt>Costo estimado</dt><dd>{{ m.uso.costo | dinero }}</dd></div>
+  </dl>
+  {% if m.uso.sin_precio %}<p>{{ m.uso.sin_precio }} análisis usaron un modelo sin precio conocido y no están en el costo.</p>{% endif %}
+</section>
+{% if pares %}
+<section class="panel">
+  <h2>Casos validados</h2>
+  <div class="tabla-marco"><table>
+    <thead><tr><th scope="col">Caso</th><th scope="col">Regla</th><th scope="col">IA</th><th scope="col">Decisión final</th><th scope="col">Analista</th></tr></thead>
+    <tbody>
+      {% for p in pares %}
+      <tr><td><a href="{{ url_for('caso', caso_id=p.caso_id) }}">{{ numero(p.caso_id) }}</a></td><td>{{ p.titulo }}</td>
+        <td{% if p.ia_veredicto != p.veredicto or p.ia_prioridad != p.prioridad %} class="distinto"{% endif %}>{{ etiqueta(p.ia_veredicto) }}, {{ etiqueta(p.ia_prioridad) | lower }}</td>
+        <td>{{ etiqueta(p.veredicto) }}, {{ etiqueta(p.prioridad) | lower }}</td><td>{{ p.analista }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% set escrito = escrito | default({}) %}
+{% macro token() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% macro opciones(nombre, valores, elegido) %}
+{% for v in valores %}
+<label class="opcion"><input type="radio" name="{{ nombre }}" value="{{ v }}" required{% if v == elegido %} checked{% endif %}>{{ etiqueta(v) }}</label>
+{% endfor %}
+{% endmacro %}
+{% macro campo_analista() %}
+<div class="campo"><label for="analista">Tu nombre</label>
+<input type="text" id="analista" name="analista" required maxlength="80" autocomplete="name" value="{{ escrito.get('analista') or analista }}"></div>
+{% endmacro %}
+{% set trabajando = c.estado in ('en_cola', 'analizando') %}
+{% block titulo %}{{ numero(c.id) }}{% endblock %}
+{% block contenido %}
+<div data-firma="{{ firma }}" data-caso="{{ c.id }}"{% if not trabajando %} data-avisar{% endif %}></div>
+<div class="mensaje aviso" id="novedades" hidden>Este caso cambió mientras lo mirabas. <button type="button" class="enlace" data-recargar>Recargar</button></div>
+
+<header class="titulo-caso">
+  <h1>{{ r.titulo if r and not oculto else c.titulo }}</h1>
+  {% if r and not oculto %}<p class="suave">Regla de Wazuh: {{ c.titulo }}</p>{% endif %}
+  <dl class="datos">
+    <div><dt>Caso</dt><dd>{{ numero(c.id) }}</dd></div>
+    <div><dt>Estado</dt><dd>{{ etiqueta(c.estado) }}</dd></div>
+    <div><dt>Equipo</dt><dd>{{ c.equipo or 'Sin dato' }}</dd></div>
+    <div><dt>IP de origen</dt><dd>{{ c.ip_origen or 'Sin dato' }}</dd></div>
+    <div><dt>Severidad en Wazuh</dt><dd>{{ etiqueta(c.severidad) }}</dd></div>
+    <div><dt>Alertas</dt><dd>{{ c.cantidad }}</dd></div>
+    <div><dt>Primera</dt><dd>{{ fecha(c.primera) }}</dd></div>
+    <div><dt>Última</dt><dd>{{ fecha(c.ultima) }}</dd></div>
+    <div><dt>Origen</dt><dd>{{ etiqueta(c.origen) }}</dd></div>
+  </dl>
+</header>
+
+<div class="mesa">
+  <div>
+    <section class="panel">
+      <h2>Sugerencia de la IA</h2>
+      {% if c.error %}<div class="mensaje error">{{ c.error }}{% if c.estado == 'en_cola' %} Se reintenta solo.{% endif %}</div>{% endif %}
+      {% if trabajando %}
+      <div class="espera-ia">
+        <p>{{ 'La IA está analizando el caso.' if c.estado == 'analizando' else 'El caso espera su turno para ser analizado.' }} Esta página se actualiza sola.</p>
+        {% if trabajador.en_pausa %}<p>Se alcanzó el tope de análisis por hora.</p>{% else %}<div class="progreso"></div>{% endif %}
+      </div>
+      {% elif oculto %}
+      <p>Está oculta porque el modo entrenamiento está activo. Leé los registros originales, registrá tu clasificación inicial y después compará.</p>
+      {% if not a %}<form method="post" action="{{ url_for('analizar', caso_id=c.id) }}">{{ token() }}<button>Analizar mientras tanto</button></form>{% endif %}
+      {% elif not r %}
+      <p>Este caso todavía no se analizó. También podés clasificarlo sin ayuda de la IA.</p>
+      <form method="post" action="{{ url_for('analizar', caso_id=c.id) }}">{{ token() }}<button class="principal">Analizar caso</button></form>
+      {% else %}
+      {% if a.motor == 'simulado' %}
+      <div class="mensaje aviso">Resultado simulado. Ninguna IA evaluó este caso: falta ANTHROPIC_API_KEY en el archivo .env.</div>
+      {% endif %}
+      {% if a.avisos %}
+      <div class="mensaje aviso"><ul>{% for x in a.avisos %}<li>{{ x }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      {% if sin_cubrir > 0 %}
+      <div class="mensaje aviso">{{ 'Llegó 1 alerta' if sin_cubrir == 1 else 'Llegaron ' ~ sin_cubrir ~ ' alertas' }} después de este análisis.</div>
+      {% endif %}
+      <div class="sugerencia">
+        <span class="etiqueta-prioridad t-{{ r.prioridad }}">{{ etiqueta(r.prioridad) }}<small>prioridad</small></span>
+        <p><strong>{{ etiqueta(r.veredicto) }}</strong><br>Confianza {{ etiqueta(r.confianza) | lower }}. {{ 'Sugiere escalar a nivel 2.' if r.escalar else 'No sugiere escalar.' }}</p>
+      </div>
+      <p>{{ r.justificacion }}</p>
+      {% if r.evidencias %}
+      <h3>Evidencias</h3>
+      <ul class="evidencias">
+        {% for e in r.evidencias %}
+        <li{% if not e.verificada %} class="dudosa"{% endif %}><code>{{ e.campo }}: {{ e.valor }}</code>{% if not e.verificada %}<span class="sello">No aparece en las alertas</span>{% endif %}<p>{{ e.interpretacion }}</p></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if r.indicadores %}
+      <h3>Indicadores de compromiso</h3>
+      <ul>{% for i in r.indicadores %}<li>{{ etiqueta(i.tipo) }}: <code>{{ i.valor }}</code>{% if not i.verificado %}<span class="sello">No aparece en las alertas</span>{% endif %}</li>{% endfor %}</ul>
+      {% endif %}
+      {% if r.tecnicas %}
+      <h3>MITRE ATT&amp;CK</h3>
+      <ul>{% for t in r.tecnicas %}<li>{% if t.valida %}<a href="https://attack.mitre.org/techniques/{{ t.id | replace('.', '/') }}/" target="_blank" rel="noreferrer noopener">{{ t.id }}</a>{% else %}{{ t.id }}<span class="sello">Identificador inválido</span>{% endif %}: {{ t.nombre }} ({{ t.tactica }})</li>{% endfor %}</ul>
+      {% endif %}
+      {% if r.acciones %}
+      <h3>Acciones recomendadas</h3>
+      <ul>{% for x in r.acciones %}<li><strong>{{ etiqueta(x.urgencia) }}:</strong> {{ x.accion }}</li>{% endfor %}</ul>
+      {% endif %}
+      {% if r.preguntas %}
+      <h3>Lo que tenés que comprobar</h3>
+      <ul>{% for p in r.preguntas %}<li>{{ p }}</li>{% endfor %}</ul>
+      {% endif %}
+      <details>
+        <summary>Datos enviados y costo del análisis</summary>
+        <p>{% if a.motor == 'simulado' %}No se envió nada a Claude.{% else %}Modelo {{ a.modelo }}, {{ a.tokens_entrada }} tokens de entrada y {{ a.tokens_salida }} de salida. Costo estimado: {{ a.costo | dinero }}. Duración: {{ a.segundos }} segundos.{% endif %}</p>
+        <pre tabindex="0">{{ a.enviado | bonito }}</pre>
+      </details>
+      {% if not vigente %}
+      <form method="post" action="{{ url_for('analizar', caso_id=c.id) }}">{{ token() }}<button>Volver a analizar</button></form>
+      {% endif %}
+      {% endif %}
+    </section>
+  </div>
+
+  <aside>
+    <section class="panel decision">
+      {% if vigente %}
+      <h2>Decisión del analista</h2>
+      <div class="sugerencia">
+        <span class="etiqueta-prioridad humana t-{{ vigente.prioridad }}">{{ etiqueta(vigente.prioridad) }}<small>prioridad</small></span>
+        <p><strong>{{ etiqueta(vigente.veredicto) }}</strong></p>
+      </div>
+      <p>{{ vigente.analista }}, {{ fecha(vigente.creado) }}</p>
+      {% if vigente.comentario %}<p>{{ vigente.comentario }}</p>{% endif %}
+      {% if previa %}<p class="suave">Clasificación inicial: {{ etiqueta(previa.veredicto) | lower }}, prioridad {{ etiqueta(previa.prioridad) | lower }}.</p>{% endif %}
+      <p><a class="boton principal" href="{{ url_for('ver_reporte', caso_id=c.id) }}">Ver reporte</a></p>
+      <form method="post" action="{{ url_for('reabrir', caso_id=c.id) }}">{{ token() }}<button>Reabrir caso</button></form>
+      {% elif oculto %}
+      <h2>Tu clasificación inicial</h2>
+      <form method="post" action="{{ url_for('previa', caso_id=c.id) }}">
+        {{ token() }}
+        <fieldset class="campo"><legend>Veredicto</legend>{{ opciones('veredicto', VEREDICTOS, '') }}</fieldset>
+        <fieldset class="campo"><legend>Prioridad</legend>{{ opciones('prioridad', PRIORIDADES, '') }}</fieldset>
+        {{ campo_analista() }}
+        <button class="principal">Registrar y ver la IA</button>
+      </form>
+      {% elif trabajando %}
+      <h2>Tu decisión</h2>
+      <p>Vas a poder validar cuando termine el análisis.</p>
+      {% else %}
+      <h2>Tu decisión</h2>
+      {% if previa and r %}
+      <p>Tu clasificación inicial fue {{ etiqueta(previa.veredicto) | lower }}, prioridad {{ etiqueta(previa.prioridad) | lower }}. {{ 'La IA coincide.' if previa.veredicto == r.veredicto and previa.prioridad == r.prioridad else 'La IA sugiere otra cosa.' }}</p>
+      {% endif %}
+      <form method="post" id="validacion" action="{{ url_for('validar', caso_id=c.id) }}">
+        {{ token() }}
+        {% if a %}<input type="hidden" name="analisis_id" value="{{ a.id }}">{% endif %}
+        <fieldset class="campo"><legend>Veredicto</legend>{{ opciones('veredicto', VEREDICTOS, escrito.get('veredicto')) }}</fieldset>
+        <fieldset class="campo"><legend>Prioridad</legend>{{ opciones('prioridad', PRIORIDADES, escrito.get('prioridad')) }}</fieldset>
+        <div class="campo"><label for="comentario">Comentario</label>
+          <textarea id="comentario" name="comentario" rows="3" maxlength="4000" aria-describedby="ayuda-comentario">{{ escrito.get('comentario', '') }}</textarea>
+          {% if r %}<span class="suave" id="ayuda-comentario">Obligatorio si no coincidís con la IA.</span>{% endif %}</div>
+        {{ campo_analista() }}
+        <button class="principal">Validar caso</button>
+      </form>
+      <p></p>
+      {% if r %}<a href="{{ url_for('ver_reporte', caso_id=c.id) }}">Ver borrador del reporte</a>{% endif %}
+      {% endif %}
+    </section>
+  </aside>
+</div>
+
+{% if vigente %}
+<section class="panel escrito">
+  <h2>Texto del reporte</h2>
+  {{ cuerpo_html | safe }}
+</section>
+{% elif not oculto and not trabajando %}
+<section class="panel cuerpo-reporte">
+  <h2><label for="cuerpo">Texto del reporte</label></h2>
+  <p>Corregí lo que haga falta antes de validar. El veredicto y la prioridad se agregan solos con tu decisión.</p>
+  <textarea id="cuerpo" name="cuerpo" form="validacion" required>{{ cuerpo }}</textarea>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>Registros originales</h2>
+  {% if alertas | length < c.cantidad %}<p>Se muestran {{ alertas | length }} de {{ c.cantidad }} alertas: las más antiguas y las más recientes.</p>{% endif %}
+  {% for x in alertas %}
+  <details{% if loop.first %} open{% endif %}>
+    <summary><time datetime="{{ x.momento }}">{{ fecha(x.momento) }}</time> {{ (x.registro or x.titulo) | truncate(140, true, '', 0) }}</summary>
+    {% if x.registro %}<pre tabindex="0">{{ x.registro }}</pre>{% endif %}
+    <details><summary>JSON completo</summary><pre tabindex="0">{{ x.cruda | bonito }}</pre></details>
+  </details>
+  {% endfor %}
+</section>
+
+{% if relacionados %}
+<section class="panel">
+  <h2>Casos relacionados en 24 horas</h2>
+  <ul>{% for x in relacionados %}<li><a href="{{ url_for('caso', caso_id=x.id) }}">{{ numero(x.id) }}</a>: {{ x.titulo }} en {{ x.equipo or 'equipo sin identificar' }}{% if x.ip_origen %}, desde {{ x.ip_origen }}{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if anteriores %}
+<section class="panel">
+  <h2>Decisiones anteriores</h2>
+  <ul>{% for v in anteriores %}<li>{{ fecha(v.creado) }}, {{ v.analista }}: {{ etiqueta(v.veredicto) | lower }}, prioridad {{ etiqueta(v.prioridad) | lower }}.{% if v.comentario %} {{ v.comentario }}{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

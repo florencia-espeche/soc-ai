@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}Importar{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Importar alertas</h1></div>
+<div class="mesa">
+  <section class="panel">
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="campo"><label for="archivo">Archivo</label>
+        <p class="suave">alerts.json de Wazuh, resultado del indexer, CSV exportado del panel o texto. Hasta 25 MB.</p>
+        <input type="file" id="archivo" name="archivo" accept=".json,.jsonl,.ndjson,.csv,.txt,.log"></div>
+      <div class="campo"><label for="texto">O pegá una o varias alertas</label>
+        <textarea id="texto" name="texto" rows="12" spellcheck="false">{{ texto }}</textarea></div>
+      <label class="opcion campo"><input type="checkbox" name="analizar" value="si" checked>Analizar al importar</label>
+      <button class="principal">Importar</button>
+    </form>
+  </section>
+  <aside>
+    <section class="panel">
+      <h2>Casos de práctica</h2>
+      <p>8 situaciones ficticias: ataques reales, falsos positivos y un registro que intenta engañar a la IA.</p>
+      <form method="post" action="{{ url_for('ejemplos') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% if ejemplos %}<button name="accion" value="borrar">Borrar casos de práctica</button>
+        {% else %}<button>Cargar casos de práctica</button>{% endif %}
+      </form>
+    </section>
+    <section class="panel">
+      <h2>TryHackMe</h2>
+      <p>No conectes este programa a la plataforma ni le des tu cuenta: sus reglas lo prohíben. Usá tu propio Wazuh. El archivo LEEME.md explica cómo.</p>
+    </section>
+  </aside>
+</div>
+{% endblock %}
